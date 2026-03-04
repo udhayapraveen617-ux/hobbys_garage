@@ -80,6 +80,9 @@ const checkoutSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+checkoutSchema.index({ userId: 1, createdAt: -1 });
+checkoutSchema.index({ userId: 1, status: 1 });
+
 const Checkout = mongoose.model('Checkout', checkoutSchema);
 
 export default Checkout;

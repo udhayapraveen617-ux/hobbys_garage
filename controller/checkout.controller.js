@@ -1,5 +1,6 @@
 import Checkout from '../model/checkout.model.js';
 import Product from '../model/product.model.js';
+import Order from '../model/order.model.js';
 
 const GST_RATE = 0.18;
 const INSURED_SHIPPING_FEE = 0;
@@ -21,6 +22,12 @@ const toObjectIdString = (idValue) => {
   return String(idValue);
 };
 
+const generateOrderId = () => {
+  const stamp = Date.now().toString(36).toUpperCase();
+  const random = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `HG-${stamp}${random}`;
+};
+
 const buildPaymentMethods = () => {
   return {
     upiApps: ['G-PAY', 'PHONEPE', 'PAYTM', 'OTHER UPI'],
@@ -37,6 +44,72 @@ const buildPaymentMethods = () => {
       subtitle: 'All major Indian banks',
     },
   };
+};
+
+const buildCarrierMapLink = (shippingAddress) => {
+  const addressQuery = [
+    shippingAddress.line1,
+    shippingAddress.line2,
+    shippingAddress.city,
+    shippingAddress.state,
+    shippingAddress.postalCode,
+    shippingAddress.country,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    addressQuery || 'India'
+  )}`;
+};
+
+const ensureOrderFromCheckout = async ({ checkout, user }) => {
+  const existingOrder = await Order.findOne({ checkoutId: checkout._id });
+  if (existingOrder) {
+    return existingOrder;
+  }
+
+  const paidAt = checkout.paidAt || new Date();
+  const recipientName = String(user?.fullName || '').trim() || 'Alex Rodriguez';
+  const shippingAddress = {
+    recipientName,
+    line1: '124 Racing Circuit Dr, Apt 4B',
+    line2: '',
+    city: 'Indianapolis',
+    state: 'IN',
+    postalCode: '46201',
+    country: 'USA',
+  };
+  const estimatedDelivery = new Date(paidAt.getTime() + 3 * 24 * 60 * 60 * 1000);
+  const shippedAt = new Date(paidAt.getTime() + 2 * 60 * 60 * 1000);
+
+  return Order.create({
+    userId: checkout.userId,
+    checkoutId: checkout._id,
+    productId: checkout.productId,
+    orderId: generateOrderId(),
+    modelName: checkout.productName,
+    price: checkout.totalPayable,
+    currency: checkout.currency,
+    sku: checkout.sku,
+    imageUrl: checkout.imageUrl,
+    colorway: 'Midnight Purple',
+    scale: '1:64 Scale',
+    status: 'in_transit',
+    purchasedAt: paidAt,
+    shippedAt,
+    estimatedDelivery,
+    statusEvents: [
+      { status: 'placed', at: paidAt, note: 'Order payment confirmed' },
+      { status: 'in_transit', at: shippedAt, note: 'Handover to carrier complete' },
+    ],
+    shippingAddress,
+    carrier: {
+      name: 'SpeedX Express',
+      trackingNumber: `SX-${String(checkout._id).slice(-8).toUpperCase()}`,
+      mapUrl: buildCarrierMapLink(shippingAddress),
+    },
+  });
 };
 
 const checkoutToPaymentPage = (checkout) => {
@@ -240,6 +313,7 @@ export const completeCheckoutPayment = async (req, res) => {
     }
 
     if (checkout.status === 'paid') {
+      const order = await Order.findOne({ checkoutId: checkout._id }).lean();
       return res.status(200).json({
         success: true,
         message: 'Payment already completed',
@@ -247,6 +321,7 @@ export const completeCheckoutPayment = async (req, res) => {
           checkoutId: checkout._id,
           status: checkout.status,
           paidAt: checkout.paidAt,
+          orderId: order?.orderId || null,
           redirectTo: `/orders/success/${checkout._id}`,
         },
       });
@@ -259,14 +334,23 @@ export const completeCheckoutPayment = async (req, res) => {
     checkout.paidAt = new Date();
     await checkout.save();
 
+    const order = await ensureOrderFromCheckout({
+      checkout,
+      user: {
+        fullName: req.user?.name || '',
+      },
+    });
+
     return res.status(200).json({
       success: true,
       message: 'Payment completed successfully',
       data: {
         checkoutId: checkout._id,
+        orderId: order.orderId,
         status: checkout.status,
         paidAt: checkout.paidAt,
         totalPayable: formatCurrency(checkout.totalPayable, checkout.currency),
+        statusEndpoint: `/api/orders/${order.orderId}/status`,
         redirectTo: `/orders/success/${checkout._id}`,
       },
     });
