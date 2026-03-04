@@ -118,6 +118,61 @@ export const getNewArrivalsProducts = async (_req, res) => {
   }
 };
 
+export const getAllProducts = async (req, res) => {
+  try {
+    const parsedPage = Number.parseInt(req.query.page, 10);
+    const parsedLimit = Number.parseInt(req.query.limit, 10);
+
+    const page = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
+    const limit = Number.isNaN(parsedLimit) || parsedLimit < 1 ? 12 : Math.min(parsedLimit, 50);
+    const skip = (page - 1) * limit;
+
+    const [products, totalProducts] = await Promise.all([
+      Product.aggregate([
+        {
+          $addFields: {
+            sortDate: { $ifNull: ['$releaseDate', '$createdAt'] },
+          },
+        },
+        {
+          $sort: {
+            sortDate: -1,
+            createdAt: -1,
+            _id: -1,
+          },
+        },
+        {
+          $skip: skip,
+        },
+        {
+          $limit: limit,
+        },
+      ]),
+      Product.countDocuments(),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        products,
+        pagination: {
+          page,
+          limit,
+          total: totalProducts,
+          totalPages: Math.ceil(totalProducts / limit),
+          hasMore: skip + products.length < totalProducts,
+        },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to fetch products',
+      error: error.message,
+    });
+  }
+};
+
 export const getBrands = async (_req, res) => {
   try {
     const brands = await Product.distinct('brand', {
@@ -181,19 +236,16 @@ export const getProductById = async (req, res) => {
         brand: product.brand,
         scale: product.scale,
         description: product.description,
-        badge: product.cardBadge || '',
+        badge: product.cardBadge,
         status: product.status,
-        price: formatPrice(product.price, product.currency || 'INR'),
+        price: formatPrice(product.price, product.currency),
         rawPrice: product.price,
-        currency: product.currency || 'INR',
-        stockLabel: product.stockLabel || 'In Stock',
-        stockTone: product.stockTone || 'green',
-        imageUrl: product.imageUrl || '',
-        detailImageUrl: product.detailImageUrl || product.imageUrl || '',
-        galleryImages:
-          Array.isArray(product.galleryImages) && product.galleryImages.length
-            ? product.galleryImages
-            : [product.imageUrl || ''].filter(Boolean),
+        currency: product.currency,
+        stockLabel: product.stockLabel,
+        stockTone: product.stockTone,
+        imageUrl: product.imageUrl,
+        detailImageUrl: product.detailImageUrl,
+        galleryImages: product.galleryImages,
         preorderAction: {
           type: 'preorder_checkout',
           method: 'POST',
@@ -207,8 +259,8 @@ export const getProductById = async (req, res) => {
           id: item._id,
           name: item.name,
           brand: item.brand,
-          imageUrl: item.imageUrl || '',
-          price: formatPrice(item.price, item.currency || 'INR'),
+          imageUrl: item.imageUrl,
+          price: formatPrice(item.price, item.currency),
         })),
       },
     });

@@ -23,6 +23,35 @@ const generateAccessToken = (user) => {
   );
 };
 
+export const getSignupPage = (req, res) => {
+  const wantsJson = req.accepts(['html', 'json']) === 'json';
+
+  if (wantsJson) {
+    return res.status(200).json({
+      success: true,
+      message: 'Signup endpoint is available',
+      signupEndpoint: '/api/users/signup',
+      method: 'POST',
+    });
+  }
+
+  return res.status(200).send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Signup</title>
+  </head>
+  <body>
+    <main style="font-family: Arial, sans-serif; max-width: 560px; margin: 40px auto; line-height: 1.5;">
+      <h1>Signup</h1>
+      <p>Signup page endpoint is active.</p>
+      <p>Use <code>POST /api/users/signup</code> to create a new account.</p>
+    </main>
+  </body>
+</html>`);
+};
+
 // Signup API for signup page
 export const signupUser = async (req, res) => {
   try {

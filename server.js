@@ -20,6 +20,10 @@ app.get('/', (_req, res) => {
   });
 });
 
+app.get('/signup', (_req, res) => {
+  return res.redirect(302, '/api/users/signup');
+});
+
 app.use('/api', route);
 
 mongoose

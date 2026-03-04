@@ -72,6 +72,48 @@ const checkoutToPaymentPage = (checkout) => {
   };
 };
 
+const syncCheckoutWithProduct = async (checkout) => {
+  const product = await Product.findById(checkout.productId).lean();
+
+  if (!product) {
+    return { checkout, product: null };
+  }
+
+  const unitPrice = Number(product.price || 0);
+  const subtotal = unitPrice * checkout.quantity;
+  const shippingFee = subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : INSURED_SHIPPING_FEE;
+  const taxAmount = Math.round(subtotal * GST_RATE);
+  const totalPayable = subtotal + shippingFee + taxAmount;
+
+  const nextProductName = product.name;
+  const nextImageUrl = product.imageUrl || '';
+  const nextCurrency = product.currency || 'INR';
+
+  const hasChanges =
+    checkout.productName !== nextProductName ||
+    checkout.imageUrl !== nextImageUrl ||
+    checkout.currency !== nextCurrency ||
+    checkout.unitPrice !== unitPrice ||
+    checkout.subtotal !== subtotal ||
+    checkout.shippingFee !== shippingFee ||
+    checkout.taxAmount !== taxAmount ||
+    checkout.totalPayable !== totalPayable;
+
+  if (hasChanges) {
+    checkout.productName = nextProductName;
+    checkout.imageUrl = nextImageUrl;
+    checkout.currency = nextCurrency;
+    checkout.unitPrice = unitPrice;
+    checkout.subtotal = subtotal;
+    checkout.shippingFee = shippingFee;
+    checkout.taxAmount = taxAmount;
+    checkout.totalPayable = totalPayable;
+    await checkout.save();
+  }
+
+  return { checkout, product };
+};
+
 export const createPreorderCheckout = async (req, res) => {
   try {
     const { productId, quantity = 1 } = req.body;
@@ -155,10 +197,18 @@ export const getCheckoutPaymentPage = async (req, res) => {
       });
     }
 
+    const { checkout: syncedCheckout, product } = await syncCheckoutWithProduct(checkout);
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: 'Product linked to checkout not found',
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Checkout fetched successfully',
-      data: checkoutToPaymentPage(checkout),
+      data: checkoutToPaymentPage(syncedCheckout),
     });
   } catch (error) {
     return res.status(500).json({
