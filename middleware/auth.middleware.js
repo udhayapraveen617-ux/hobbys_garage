@@ -21,7 +21,19 @@ export const requireAuth = (req, res, next) => {
     }
 
     const payload = jwt.verify(token, secret);
-    req.user = payload;
+    req.user = {
+      ...payload,
+      userId: payload.userId || payload.sub || null,
+      name: payload.name || payload.fullName || '',
+    };
+
+    if (!req.user.userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid token payload',
+      });
+    }
+
     return next();
   } catch (_error) {
     return res.status(401).json({

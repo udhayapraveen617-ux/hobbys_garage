@@ -1,12 +1,14 @@
 import mongoose from 'mongoose';
-import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 
 const userSchema = new mongoose.Schema(
   {
-    fullName: {
+    name: {
       type: String,
+      required: true,
       trim: true,
-      default: '',
+      minlength: 2,
+      alias: 'fullName',
     },
     email: {
       type: String,
@@ -15,50 +17,32 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
-    passwordHash: {
+    password: {
       type: String,
       required: true,
       select: false,
     },
-    passwordSalt: {
-      type: String,
-      required: true,
-      select: false,
-    },
+    wishlist: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Product',
+      },
+    ],
   },
   { timestamps: true }
 );
 
-userSchema.statics.hashPassword = (password, salt) => {
-  return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, (err, derivedKey) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      resolve(derivedKey.toString('hex'));
-    });
-  });
-};
-
-userSchema.statics.createPasswordCredentials = async (password) => {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = await mongoose.model('User').hashPassword(password, salt);
-
-  return { salt, hash };
-};
-
-userSchema.methods.verifyPassword = async function verifyPassword(password) {
-  const hash = await mongoose.model('User').hashPassword(password, this.passwordSalt);
-
-  const incoming = Buffer.from(hash, 'hex');
-  const stored = Buffer.from(this.passwordHash, 'hex');
-
-  if (incoming.length !== stored.length) {
-    return false;
+userSchema.pre('save', async function hashPassword(next) {
+  if (!this.isModified('password')) {
+    return next;
   }
 
-  return crypto.timingSafeEqual(incoming, stored);
+  this.password = await bcrypt.hash(this.password, 10);
+  return next;
+});
+
+userSchema.methods.comparePassword = function comparePassword(candidatePassword) {
+  return bcrypt.compare(String(candidatePassword), this.password);
 };
 
 const User = mongoose.model('User', userSchema);

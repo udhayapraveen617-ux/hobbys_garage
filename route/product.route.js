@@ -1,20 +1,18 @@
 import express from 'express';
 import {
-  createProduct,
-  getAllProducts,
-  getBrands,
-  getNewArrivalsProducts,
+  getGaragePicks,
+  getLimitedProducts,
+  getNewDrops,
   getProductById,
-  getUpcomingProducts,
+  getProducts,
 } from '../controller/product.controller.js';
 
 const productRouter = express.Router();
 
-productRouter.post('/', createProduct);
-productRouter.get('/', getAllProducts);
-productRouter.get('/upcoming', getUpcomingProducts);
-productRouter.get('/new-arrivals', getNewArrivalsProducts);
-productRouter.get('/brands', getBrands);
-productRouter.get('/:id', getProductById);
+productRouter.get('/', getProducts);
+productRouter.get('/new-drops', getNewDrops);
+productRouter.get('/limited', getLimitedProducts);
+productRouter.get('/garage-picks', getGaragePicks);
+productRouter.get('/:productId', getProductById);
 
 export default productRouter;
