@@ -2,6 +2,15 @@ import mongoose from 'mongoose';
 import Product from '../model/product.model.js';
 import Brand from '../model/brand.model.js';
 
+const withProductDetailAction = (product) => ({
+  ...product,
+  tapAction: {
+    type: 'navigate',
+    endpoint: `/api/product-dashboard/${product._id}`,
+    label: 'View Details',
+  },
+});
+
 const parsePagination = (query) => {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
   const limit = Math.min(50, Math.max(1, Number.parseInt(query.limit, 10) || 20));
@@ -11,6 +20,10 @@ const parsePagination = (query) => {
 const parseSort = (sortValue = '') => {
   if (sortValue === 'price') {
     return { price: 1, createdAt: -1 };
+  }
+
+  if (sortValue === 'launch_date_desc') {
+    return { releaseDate: -1, createdAt: -1 };
   }
 
   if (sortValue === 'newest') {
@@ -66,6 +79,15 @@ const buildProductFilter = async (query) => {
     filter.specialty = String(query.specialty).trim();
   }
 
+  if (query.isNewArrival !== undefined) {
+    const normalized = String(query.isNewArrival).trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') {
+      filter.isNewArrival = true;
+    } else if (normalized === 'false' || normalized === '0') {
+      filter.isNewArrival = false;
+    }
+  }
+
   const priceRange = parsePriceRange(query);
   if (priceRange) {
     filter.price = priceRange;
@@ -93,7 +115,7 @@ export const getProducts = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
-        products,
+        products: products.map(withProductDetailAction),
         pagination: {
           page,
           limit,
@@ -136,7 +158,16 @@ export const getProductById = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: product,
+      data: {
+        ...withProductDetailAction(product),
+        actions: {
+          viewDetails: {
+            type: 'navigate',
+            endpoint: `/api/product-dashboard/${product._id}`,
+            label: 'View Details',
+          },
+        },
+      },
       message: 'Product details fetched successfully',
     });
   } catch (error) {
@@ -156,7 +187,7 @@ const getSpecialCollection = async (res, flagField, label) => {
 
   return res.status(200).json({
     success: true,
-    data: products,
+    data: products.map(withProductDetailAction),
     message: `${label} fetched successfully`,
   });
 };

@@ -158,7 +158,7 @@ export const loginUser = async (req, res) => {
       success: true,
       message: 'Login successful',
       token,
-      redirectTo: '/home',
+      redirectTo: '/user/my-garage',
       user: {
         id: user._id,
         fullName: user.fullName,

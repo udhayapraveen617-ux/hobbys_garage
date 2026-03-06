@@ -1,5 +1,14 @@
 import Product from '../model/product.model.js';
 
+const withProductDetailAction = (product) => ({
+  ...product,
+  tapAction: {
+    type: 'navigate',
+    endpoint: `/api/product-dashboard/${product._id}`,
+    label: 'View Details',
+  },
+});
+
 export const searchProducts = async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
@@ -45,7 +54,7 @@ export const searchProducts = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: products,
+      data: products.map(withProductDetailAction),
       message: 'Search results fetched successfully',
     });
   } catch (error) {

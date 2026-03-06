@@ -2,6 +2,15 @@ import mongoose from 'mongoose';
 import Brand from '../model/brand.model.js';
 import Product from '../model/product.model.js';
 
+const withProductDetailAction = (product) => ({
+  ...product,
+  tapAction: {
+    type: 'navigate',
+    endpoint: `/api/product-dashboard/${product._id}`,
+    label: 'View Details',
+  },
+});
+
 const parsePagination = (query) => {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
   const limit = Math.min(50, Math.max(1, Number.parseInt(query.limit, 10) || 20));
@@ -47,27 +56,6 @@ export const getBrands = async (_req, res) => {
   }
 };
 
-export const getBrandGallery = async (_req, res) => {
-  try {
-    const brands = await Brand.find()
-      .select('name logo description totalModels galleryImages createdAt')
-      .sort({ name: 1 })
-      .lean();
-
-    return res.status(200).json({
-      success: true,
-      data: brands,
-      message: 'Brand gallery fetched successfully',
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      data: {},
-      message: error.message || 'Unable to fetch brand gallery',
-    });
-  }
-};
-
 export const getBrandProducts = async (req, res) => {
   try {
     const { brandId } = req.params;
@@ -103,7 +91,7 @@ export const getBrandProducts = async (req, res) => {
       success: true,
       data: {
         brand,
-        products,
+        products: products.map(withProductDetailAction),
         pagination: {
           page,
           limit,

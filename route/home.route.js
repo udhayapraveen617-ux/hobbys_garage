@@ -1,9 +1,9 @@
 import express from 'express';
-import { getHomeFeed } from '../controller/home.controller.js';
+import { getHomeScreen } from '../controller/home.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 
 const homeRouter = express.Router();
 
-homeRouter.get('/', requireAuth, getHomeFeed);
+homeRouter.get('/', requireAuth, getHomeScreen);
 
 export default homeRouter;
