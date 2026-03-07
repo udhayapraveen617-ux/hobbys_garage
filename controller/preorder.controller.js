@@ -178,6 +178,35 @@ export const createPreorder = async (req, res) => {
     );
 
     if (!campaign) {
+      const activeCampaign = await PreorderCampaign.findOne({
+        _id: campaignId,
+        variantId,
+        status: 'live',
+      })
+        .select('slotLimit slotsSecured')
+        .lean();
+
+      if (activeCampaign && Number(activeCampaign.slotsSecured || 0) >= Number(activeCampaign.slotLimit || 0)) {
+        return res.status(409).json({
+          success: false,
+          code: 'ALL_SLOTS_BOOKED',
+          message: 'All slots are booked',
+          popup: {
+            title: 'Slots Full',
+            message: 'All slots are booked',
+          },
+          data: {
+            campaignId,
+            variantId,
+            slotStatus: {
+              allocatedSlots: Number(activeCampaign.slotLimit || 0),
+              bookedSlots: Number(activeCampaign.slotsSecured || 0),
+              availableSlots: 0,
+            },
+          },
+        });
+      }
+
       return res.status(409).json({
         success: false,
         message: 'Slots unavailable or campaign ended',

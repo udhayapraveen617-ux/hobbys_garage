@@ -100,7 +100,12 @@ export const getProducts = async (req, res) => {
   try {
     const { page, limit, skip } = parsePagination(req.query);
     const filter = await buildProductFilter(req.query);
-    const sort = parseSort(String(req.query.sort || ''));
+    const hasExplicitSort = typeof req.query.sort === 'string' && String(req.query.sort).trim().length > 0;
+    const sort = hasExplicitSort
+      ? parseSort(String(req.query.sort))
+      : req.query.brand
+        ? { releaseDate: -1, createdAt: -1 }
+        : parseSort('');
 
     const [products, total] = await Promise.all([
       Product.find(filter)

@@ -1,6 +1,8 @@
 import Checkout from '../model/checkout.model.js';
 import Product from '../model/product.model.js';
 import Order from '../model/order.model.js';
+import PreorderCampaign from '../model/preorderCampaign.model.js';
+import Inventory from '../model/inventory.model.js';
 
 const GST_RATE = 0.18;
 const INSURED_SHIPPING_FEE = 0;
@@ -187,9 +189,26 @@ const syncCheckoutWithProduct = async (checkout) => {
   return { checkout, product };
 };
 
+const getPreorderAvailability = ({ campaign, inventory }) => {
+  const allocatedSlots = Number(campaign?.slotLimit ?? inventory?.totalUnits ?? 0);
+  const bookedSlots = Number(campaign?.slotsSecured ?? inventory?.securedUnits ?? 0);
+  const inventoryAllocated = Number(inventory?.totalUnits ?? allocatedSlots);
+  const inventoryBooked = Number(inventory?.securedUnits ?? bookedSlots);
+
+  const availableByCampaign = Math.max(0, allocatedSlots - bookedSlots);
+  const availableByInventory = Math.max(0, inventoryAllocated - inventoryBooked);
+  const availableSlots = Math.min(availableByCampaign, availableByInventory);
+
+  return {
+    allocatedSlots,
+    bookedSlots,
+    availableSlots,
+  };
+};
+
 export const createPreorderCheckout = async (req, res) => {
   try {
-    const { productId, quantity = 1 } = req.body;
+    const { productId, variantId = null, quantity = 1 } = req.body;
     const qty = Math.max(1, Number(quantity || 1));
 
     if (!productId) {
@@ -204,6 +223,47 @@ export const createPreorderCheckout = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Product not found',
+      });
+    }
+
+    const now = new Date();
+    const campaignMatch = {
+      productId: product._id,
+      status: 'live',
+      startsAt: { $lte: now },
+      endsAt: { $gt: now },
+      ...(variantId ? { variantId } : {}),
+    };
+
+    const campaign = await PreorderCampaign.findOne(campaignMatch)
+      .sort({ endsAt: 1, createdAt: -1 })
+      .lean();
+
+    if (!campaign) {
+      return res.status(409).json({
+        success: false,
+        code: 'PREORDER_NOT_AVAILABLE',
+        message: 'Pre-order is not available for this product right now',
+      });
+    }
+
+    const inventory = await Inventory.findOne({ variantId: campaign.variantId }).lean();
+    const slotStatus = getPreorderAvailability({ campaign, inventory });
+
+    if (slotStatus.availableSlots < qty) {
+      return res.status(409).json({
+        success: false,
+        code: 'ALL_SLOTS_BOOKED',
+        message: 'All slots are booked',
+        popup: {
+          title: 'Slots Full',
+          message: 'All slots are booked',
+        },
+        data: {
+          campaignId: campaign._id,
+          variantId: campaign.variantId,
+          slotStatus,
+        },
       });
     }
 
@@ -240,7 +300,14 @@ export const createPreorderCheckout = async (req, res) => {
       success: true,
       message: 'Pre-order checkout created',
       redirectTo: `/payment/${checkout._id}`,
-      data: checkoutToPaymentPage(checkout),
+      data: {
+        ...checkoutToPaymentPage(checkout),
+        preorder: {
+          campaignId: campaign._id,
+          variantId: campaign.variantId,
+          slotStatus,
+        },
+      },
     });
   } catch (error) {
     return res.status(500).json({

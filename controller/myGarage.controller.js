@@ -1,5 +1,4 @@
-import mongoose from 'mongoose';
-import Order from '../model/order.model.js';
+import Product from '../model/product.model.js';
 
 const parsePagination = (query = {}) => {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
@@ -16,51 +15,30 @@ const formatCurrency = (value, currency = 'INR') => {
   return formatter.format(Number(value || 0));
 };
 
-const toObjectId = (value) => {
-  if (!mongoose.isValidObjectId(value)) {
-    return null;
-  }
-  return new mongoose.Types.ObjectId(String(value));
-};
+const buildSkuFromId = (id) => `HG-${String(id).slice(-6).toUpperCase()}`;
 
 export const getMyGarage = async (req, res) => {
   try {
-    const userId = req.user?.userId || req.user?.sub;
-    const objectUserId = toObjectId(userId);
-
-    if (!objectUserId) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid user session',
-      });
-    }
-
     const { page, limit, skip } = parsePagination(req.query);
-    const match = {
-      userId: objectUserId,
-      status: 'delivered',
-    };
-
-    const [deliveredOrders, totalDelivered, aggregate] = await Promise.all([
-      Order.find(match)
-        .sort({ deliveredAt: -1, purchasedAt: -1, createdAt: -1 })
+    const [products, totalProducts, aggregate] = await Promise.all([
+      Product.find({})
+        .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
-      Order.countDocuments(match),
-      Order.aggregate([
-        { $match: match },
+      Product.countDocuments({}),
+      Product.aggregate([
         {
           $group: {
             _id: null,
             totalSpent: { $sum: '$price' },
-            lastDeliveredAt: { $max: { $ifNull: ['$deliveredAt', '$updatedAt'] } },
+            lastAddedAt: { $max: { $ifNull: ['$updatedAt', '$createdAt'] } },
           },
         },
       ]),
     ]);
 
-    const totals = aggregate[0] || { totalSpent: 0, lastDeliveredAt: null };
+    const totals = aggregate[0] || { totalSpent: 0, lastAddedAt: null };
 
     return res.status(200).json({
       success: true,
@@ -68,40 +46,47 @@ export const getMyGarage = async (req, res) => {
       data: {
         screen: 'my_garage',
         summary: {
-          receivedProductsCount: totalDelivered,
+          totalProductsCount: totalProducts,
+          receivedProductsCount: totalProducts,
           totalSpent: Number(totals.totalSpent || 0),
           totalSpentLabel: formatCurrency(totals.totalSpent || 0, 'INR'),
-          lastReceivedAt: totals.lastDeliveredAt || null,
+          lastAddedAt: totals.lastAddedAt || null,
+          lastReceivedAt: totals.lastAddedAt || null,
         },
-        products: deliveredOrders.map((item) => ({
+        products: products.map((item) => ({
           id: item._id,
-          orderId: item.orderId,
-          productId: item.productId || null,
-          name: item.modelName,
-          imageUrl: item.imageUrl || '',
-          sku: item.sku || '',
-          scale: item.scale || '1:64 Scale',
-          colorway: item.colorway || '',
+          orderId: null,
+          productId: item._id,
+          name: item.name || '',
+          modelName: item.name || '',
+          brand: item.brand || 'Unknown',
+          imageUrl: item.imageUrl || item.images?.[0] || '',
+          sku: buildSkuFromId(item._id),
+          scale: `${item.scale || '1:64'} Scale`,
+          colorway: item.specialty || item.themeCollection || '',
+          status: item.status || '',
+          badge: item.cardBadge || item.editionLabel || '',
+          stock: Number(item.stockQuantity ?? item.stock ?? 0),
           price: {
             amount: Number(item.price || 0),
             currency: item.currency || 'INR',
             label: formatCurrency(item.price, item.currency || 'INR'),
           },
-          receivedAt: item.deliveredAt || item.updatedAt || item.createdAt,
-          status: item.status,
+          createdAt: item.createdAt || null,
+          receivedAt: item.createdAt || null,
           action: {
             type: 'navigate',
-            endpoint: `/api/orders/${encodeURIComponent(item.orderId)}/status`,
-            label: 'View Order',
+            endpoint: `/api/product-dashboard/${encodeURIComponent(String(item._id))}`,
+            label: 'View Details',
           },
         })),
         pagination: {
           page,
           limit,
-          total: totalDelivered,
-          totalPages: Math.ceil(totalDelivered / limit) || 1,
-          hasMore: page * limit < totalDelivered,
-          nextPage: page * limit < totalDelivered ? page + 1 : null,
+          total: totalProducts,
+          totalPages: Math.ceil(totalProducts / limit) || 1,
+          hasMore: page * limit < totalProducts,
+          nextPage: page * limit < totalProducts ? page + 1 : null,
         },
       },
     });

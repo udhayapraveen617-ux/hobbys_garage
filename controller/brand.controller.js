@@ -78,13 +78,23 @@ export const getBrandProducts = async (req, res) => {
       });
     }
 
+    const normalizedBrandName = String(brand.name || '').trim();
+    const brandFilter = {
+      $or: [
+        { brandId: brand._id },
+        ...(normalizedBrandName
+          ? [{ brand: { $regex: `^${normalizedBrandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }]
+          : []),
+      ],
+    };
+
     const [products, total] = await Promise.all([
-      Product.find({ brandId })
-        .sort({ createdAt: -1 })
+      Product.find(brandFilter)
+        .sort({ releaseDate: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
-      Product.countDocuments({ brandId }),
+      Product.countDocuments(brandFilter),
     ]);
 
     return res.status(200).json({
