@@ -14,6 +14,7 @@ const createToken = (user) => {
       userId: String(user._id),
       email: user.email,
       name: user.name,
+      isAdmin: Boolean(user.isAdmin),
     },
     secret,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
@@ -24,6 +25,7 @@ const toPublicUser = (user) => ({
   _id: user._id,
   name: user.name,
   email: user.email,
+  isAdmin: Boolean(user.isAdmin),
   wishlist: user.wishlist || [],
   createdAt: user.createdAt,
 });

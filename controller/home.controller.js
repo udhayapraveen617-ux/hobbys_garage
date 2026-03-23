@@ -17,6 +17,7 @@ const mapProductCard = (item) => ({
   title: `${item.scale} ${item.name}`.trim(),
   brand: item.brand,
   subtitle: item.specialty || item.themeCollection || '',
+  description: item.description || '',
   imageUrl: item.imageUrl || item.images?.[0] || '',
   badge: item.cardBadge || (item.isLimited ? 'Limited' : item.isNewArrival ? 'New' : ''),
   price: {
@@ -86,13 +87,10 @@ const buildBrandPills = (brandRows = []) => {
 
 export const getHomeScreen = async (_req, res) => {
   try {
-    const [heroDrops, freshDrops, collectorPicks, upcomingLaunches, brandRows] = await Promise.all([
+    const [heroDrops, collectorPicks, upcomingLaunches, brandRows] = await Promise.all([
       Product.find({ isFeatured: true })
         .sort({ releaseDate: 1, createdAt: -1 })
         .limit(5)
-        .lean(),
-      Product.find({ isNewArrival: true })
-        .sort({ releaseDate: -1, createdAt: -1 })
         .lean(),
       Product.find({ isGaragePick: true })
         .sort({ createdAt: -1, isLimited: -1 })
@@ -123,6 +121,39 @@ export const getHomeScreen = async (_req, res) => {
       ]),
     ]);
 
+    const latestProduct = await Product.findOne({ status: { $ne: 'preorder' } })
+      .sort({ createdAt: -1 })
+      .select('createdAt')
+      .lean();
+
+    let freshDrops = await Product.find({ isNewArrival: true, status: { $ne: 'preorder' } })
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .lean();
+
+    if (latestProduct?.createdAt) {
+      const batchDate = new Date(latestProduct.createdAt);
+      const startOfDay = new Date(batchDate);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(batchDate);
+      endOfDay.setHours(23, 59, 59, 999);
+      const batchProducts = await Product.find({
+        createdAt: { $gte: startOfDay, $lte: endOfDay },
+        status: { $ne: 'preorder' },
+      })
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean();
+      if (batchProducts.length > 0) {
+        freshDrops = batchProducts;
+      }
+    }
+
+    const fallbackFreshDrops =
+      freshDrops.length > 0
+        ? freshDrops
+        : await Product.find({ status: { $ne: 'preorder' } }).sort({ createdAt: -1 }).limit(10).lean();
+
     const heroSlides = heroDrops.map((item) => ({
       id: item._id,
       headline: item.heroTag || 'Collector Spotlight',
@@ -133,6 +164,7 @@ export const getHomeScreen = async (_req, res) => {
       },
       meta: {
         editionLabel: item.editionLabel || '',
+        priceLabel: formatPrice(item.price, item.currency || 'INR'),
         releaseDate: item.releaseDate || null,
         status: item.status,
       },
@@ -191,7 +223,7 @@ export const getHomeScreen = async (_req, res) => {
               endpoint: '/api/products?page=1&limit=20&isNewArrival=true&sort=launch_date_desc',
               label: 'View All',
             },
-            cards: freshDrops.map(mapProductCard),
+            cards: fallbackFreshDrops.map(mapProductCard),
           },
           collectorPicks: {
             title: 'Collector Picks',

@@ -45,7 +45,7 @@ const mapSpecification = (product, variant) => {
     {
       key: 'scale',
       label: 'Scale',
-      value: product.scale || variant?.scale || '1:64',
+      value: variant?.scale || product.scale || '1:64',
     },
     {
       key: 'material',
@@ -63,6 +63,7 @@ const mapSpecification = (product, variant) => {
 export const getProductDashboard = async (req, res) => {
   try {
     const { productId } = req.params;
+    const variantId = String(req.query.variantId || '').trim();
 
     if (!mongoose.Types.ObjectId.isValid(productId)) {
       return res.status(400).json({
@@ -71,11 +72,16 @@ export const getProductDashboard = async (req, res) => {
       });
     }
 
-    const [product, variant, latestPricing] = await Promise.all([
+    const [product, variant] = await Promise.all([
       Product.findById(productId).populate('brandId', 'name logo').lean(),
-      ProductVariant.findOne({ productId, isActive: true }).sort({ createdAt: -1 }).lean(),
-      PricingHistory.findOne({ productId }).sort({ effectiveFrom: -1, createdAt: -1 }).lean(),
+      mongoose.Types.ObjectId.isValid(variantId)
+        ? ProductVariant.findById(variantId).lean()
+        : null,
     ]);
+
+    const latestPricing = variant?._id
+      ? await PricingHistory.findOne({ variantId: variant._id }).sort({ effectiveFrom: -1, createdAt: -1 }).lean()
+      : null;
 
     if (!product) {
       return res.status(404).json({
@@ -84,7 +90,7 @@ export const getProductDashboard = async (req, res) => {
       });
     }
 
-    const salePrice = Number(product.price || 0);
+    const salePrice = Number(variant?.price ?? product.price ?? 0);
     const originalPrice = Number(latestPricing?.originalPrice || salePrice);
     const discountPct =
       latestPricing?.discountPct ??
@@ -93,7 +99,8 @@ export const getProductDashboard = async (req, res) => {
         : 0);
 
     const firstGalleryImage = product.galleryImages?.[0] || '';
-    const default360Url = firstGalleryImage || product.detailImageUrl || product.imageUrl || '';
+    const fallbackImage = variant?.imageUrl || product.detailImageUrl || product.imageUrl || '';
+    const default360Url = firstGalleryImage || fallbackImage || '';
 
     return res.status(200).json({
       success: true,
@@ -109,7 +116,7 @@ export const getProductDashboard = async (req, res) => {
             product.stockQuantity > 0 || product.stock > 0 ? 'IN STOCK' : 'SOLD OUT',
           ].filter(Boolean),
           media: {
-            imageUrl: product.detailImageUrl || product.imageUrl || product.images?.[0] || '',
+            imageUrl: fallbackImage || product.images?.[0] || '',
             gallery: product.galleryImages || [],
             view360: {
               enabled: Boolean(default360Url),
@@ -119,6 +126,15 @@ export const getProductDashboard = async (req, res) => {
             },
           },
         },
+        variant: variant
+          ? {
+              id: variant._id,
+              scale: variant.scale,
+              color: variant.color,
+              era: variant.era,
+              material: variant.material || null,
+            }
+          : null,
         pricing: {
           currency: product.currency || 'INR',
           salePrice,
@@ -157,6 +173,7 @@ export const getProductDashboard = async (req, res) => {
             endpoint: '/api/checkout/preorder',
             payload: {
               productId: product._id,
+              variantId: variant?._id || null,
               quantity: 1,
             },
             label: 'BUY NOW',
@@ -285,7 +302,8 @@ export const addProductToCart = async (req, res) => {
     const updated = await CartItem.findOneAndUpdate(
       { userId, productId },
       {
-        $set: { quantity },
+        $inc: { quantity },
+        $setOnInsert: { userId, productId },
       },
       {
         new: true,

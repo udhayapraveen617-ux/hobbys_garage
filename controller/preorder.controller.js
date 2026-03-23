@@ -4,6 +4,17 @@ import PreorderCampaign from '../model/preorderCampaign.model.js';
 import PreOrder from '../model/preOrder.model.js';
 import Notification from '../model/notification.model.js';
 
+const CURRENCY_LOCALE = 'en-IN';
+
+const formatPrice = (amount, currency = 'INR') => {
+  const formatter = new Intl.NumberFormat(CURRENCY_LOCALE, {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 0,
+  });
+  return formatter.format(Number(amount || 0));
+};
+
 const getDemandStatus = (securedUnits = 0, totalUnits = 0) => {
   if (totalUnits <= 0) {
     return 'SOLD_OUT';
@@ -56,8 +67,18 @@ export const getPreorderCampaigns = async (req, res) => {
     const status = String(req.query.status || 'live').toLowerCase();
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
 
+    const matchStage = (() => {
+      if (status === 'all') {
+        return {};
+      }
+      if (status === 'active') {
+        return { status: { $in: ['live', 'upcoming'] } };
+      }
+      return { status };
+    })();
+
     const campaigns = await PreorderCampaign.aggregate([
-      { $match: { status } },
+      { $match: matchStage },
       { $sort: { endsAt: 1, createdAt: -1 } },
       { $limit: limit },
       {
@@ -94,6 +115,8 @@ export const getPreorderCampaigns = async (req, res) => {
       message: 'Preorder campaigns fetched successfully',
       data: campaigns.map((campaign) => {
         const inventory = enrichInventory(campaign.inventory, campaign);
+        const unitPrice = Number(campaign?.variant?.price ?? campaign?.product?.price ?? 0);
+        const currency = campaign?.product?.currency || 'INR';
         return {
           id: campaign._id,
           campaignName: campaign.campaignName,
@@ -120,6 +143,11 @@ export const getPreorderCampaigns = async (req, res) => {
                 material: campaign.variant.material || null,
               }
             : null,
+          price: {
+            amount: unitPrice,
+            currency,
+            label: formatPrice(unitPrice, currency),
+          },
           demandStatus: inventory.demandStatus,
           scarcityMessage: inventory.scarcityMessage,
           indicator: inventory.indicator,

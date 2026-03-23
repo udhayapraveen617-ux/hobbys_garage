@@ -79,10 +79,20 @@ const buildProductFilter = async (query) => {
     filter.specialty = String(query.specialty).trim();
   }
 
+  if (query.era) {
+    filter.era = String(query.era).trim();
+  }
+
   if (query.isNewArrival !== undefined) {
     const normalized = String(query.isNewArrival).trim().toLowerCase();
     if (normalized === 'true' || normalized === '1') {
       filter.isNewArrival = true;
+      const windowDays = Number.isFinite(Number(query.newArrivalDays))
+        ? Math.max(1, Number(query.newArrivalDays))
+        : 30;
+      const since = new Date();
+      since.setDate(since.getDate() - windowDays);
+      filter.createdAt = { $gte: since };
     } else if (normalized === 'false' || normalized === '0') {
       filter.isNewArrival = false;
     }

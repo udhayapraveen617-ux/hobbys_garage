@@ -31,6 +31,16 @@ const productSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    material: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    era: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     price: {
       type: Number,
       default: 0,
@@ -130,9 +140,19 @@ const productSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    uploadBatchId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     isFeatured: {
       type: Boolean,
       default: false,
+    },
+    createdByAdmin: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Admin',
+      default: null,
     },
     releaseDate: {
       type: Date,

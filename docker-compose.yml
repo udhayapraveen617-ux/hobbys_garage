@@ -1,0 +1,28 @@
+services:
+  nginx:
+    image: nginx:latest
+    container_name: map_webserver
+    restart: unless-stopped
+    ports:
+      - 80:80
+    depends_on:
+      - hobby_garrage_rest_server # This ensures the API starts first
+    volumes:
+      - ./templete/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - mern
+
+  hobby_garrage_rest_server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hobby_garrage_rest_server
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Kolkata
+    networks:
+      - mern
+
+networks:
+  mern:
+    external: true

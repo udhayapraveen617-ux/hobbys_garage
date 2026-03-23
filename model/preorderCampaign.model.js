@@ -55,7 +55,7 @@ const preorderCampaignSchema = new mongoose.Schema(
 );
 
 preorderCampaignSchema.index({ endsAt: 1, status: 1 });
-preorderCampaignSchema.index({ variantId: 1, status: 1 });
+preorderCampaignSchema.index({ variantId: 1, status: 1, endsAt: 1 });
 
 const PreorderCampaign = mongoose.model('PreorderCampaign', preorderCampaignSchema);
 

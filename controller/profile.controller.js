@@ -1,4 +1,7 @@
 import mongoose from 'mongoose';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import User from '../model/user.model.js';
 import Order from '../model/order.model.js';
 import GarageItem from '../model/garageItem.model.js';
@@ -46,6 +49,32 @@ const buildMemberTier = ({ totalOrders = 0, wishlistCount = 0, totalValue = 0 })
 };
 
 const getProfileIdFromRequest = (req) => req.user?.userId || req.user?.sub || null;
+const isValidEmail = (email = '') => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const uploadsRoot = path.join(__dirname, '..', 'uploads');
+const avatarRoot = path.join(uploadsRoot, 'avatars');
+
+const tryDeleteAvatar = (avatarUrl = '') => {
+  if (!avatarUrl || !avatarUrl.startsWith('/uploads/avatars/')) {
+    return;
+  }
+  const filename = avatarUrl.replace('/uploads/avatars/', '').trim();
+  if (!filename) return;
+  const fullPath = path.join(avatarRoot, filename);
+  fs.promises.unlink(fullPath).catch(() => {});
+};
+
+const formatAvatarUrl = (req, avatarUrl = '') => {
+  if (!avatarUrl) {
+    return '';
+  }
+  if (avatarUrl.startsWith('/uploads/')) {
+    return `${req.protocol}://${req.get('host')}${avatarUrl}`;
+  }
+  return avatarUrl;
+};
 
 const fetchCollection = async (userObjectId, limit = 10) =>
   GarageItem.aggregate([
@@ -78,9 +107,9 @@ const fetchCollection = async (userObjectId, limit = 10) =>
         'product.name': 1,
         'product.imageUrl': 1,
         'product.scale': 1,
+        'variant.scale': 1,
         'product.cardBadge': 1,
         'product.editionLabel': 1,
-        'variant.scale': 1,
       },
     },
   ]);
@@ -98,7 +127,7 @@ export const getProfileDashboard = async (req, res) => {
     }
 
     const [user, ordersCount, wishlistCount, orderValueData, collectionItems] = await Promise.all([
-      User.findById(userObjectId).select('name email').lean(),
+      User.findById(userObjectId).select('name email phone username bio city avatarUrl').lean(),
       Order.countDocuments({ userId: userObjectId }),
       WishlistItem.countDocuments({ userId: userObjectId }),
       Order.aggregate([
@@ -124,8 +153,9 @@ export const getProfileDashboard = async (req, res) => {
         header: {
           title: 'PROFILE',
           fullName: user.name,
+          username : user.username,
           email: user.email,
-          avatarUrl: '',
+          avatarUrl: formatAvatarUrl(req, user.avatarUrl || ''),
           badges: [tier.collectorTag, tier.memberTag],
         },
         stats: {
@@ -136,6 +166,16 @@ export const getProfileDashboard = async (req, res) => {
             currency: 'USD',
             displayValue: formatCurrencyCompact(totalValue, 'USD'),
           },
+        },
+        profile: {
+          fullName: user.name || '',
+          username : user.username || '',
+          email: user.email || '',
+          phone: user.phone || '',
+          username: user.username || '',
+          bio: user.bio || '',
+          city: user.city || '',
+          avatarUrl: formatAvatarUrl(req, user.avatarUrl || ''),
         },
         collection: {
           title: 'MY COLLECTION',
@@ -250,7 +290,7 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    const { fullName = '' } = req.body;
+    const { fullName = '', email, phone, username, bio, city } = req.body;
     const trimmedName = String(fullName).trim();
 
     if (!trimmedName || trimmedName.length < 2) {
@@ -260,12 +300,45 @@ export const updateProfile = async (req, res) => {
       });
     }
 
+    const nextEmail = email == null ? null : String(email).toLowerCase().trim();
+    if (nextEmail != null && !isValidEmail(nextEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid email format',
+      });
+    }
+
+    if (nextEmail) {
+      const existing = await User.findOne({
+        email: nextEmail,
+        _id: { $ne: userObjectId },
+      })
+        .select('_id')
+        .lean();
+
+      if (existing) {
+        return res.status(409).json({
+          success: false,
+          message: 'Email already in use',
+        });
+      }
+    }
+
+    const update = {
+      name: trimmedName,
+      email: nextEmail ?? undefined,
+      phone: phone == null ? undefined : String(phone).trim(),
+      username: username == null ? undefined : String(username).trim(),
+      bio: bio == null ? undefined : String(bio).trim(),
+      city: city == null ? undefined : String(city).trim(),
+    };
+
     const updated = await User.findByIdAndUpdate(
       userObjectId,
-      { name: trimmedName },
+      update,
       { new: true, runValidators: true }
     )
-      .select('name email')
+      .select('name email phone username bio city avatarUrl')
       .lean();
 
     if (!updated) {
@@ -282,12 +355,129 @@ export const updateProfile = async (req, res) => {
         id: updated._id,
         fullName: updated.name,
         email: updated.email,
+        phone: updated.phone || '',
+        username: updated.username || '',
+        bio: updated.bio || '',
+        city: updated.city || '',
       },
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
       message: 'Unable to update profile',
+      error: error.message,
+    });
+  }
+};
+
+export const updateProfileAvatar = async (req, res) => {
+  try {
+    const userId = getProfileIdFromRequest(req);
+    const userObjectId = toObjectId(userId);
+
+    if (!userObjectId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid user token payload',
+      });
+    }
+
+    const avatarUrl = String(req.body?.avatarUrl || '').trim();
+    if (!avatarUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'avatarUrl is required',
+      });
+    }
+
+    const existing = await User.findById(userObjectId).select('avatarUrl').lean();
+    const updated = await User.findByIdAndUpdate(
+      userObjectId,
+      { avatarUrl },
+      { new: true, runValidators: true }
+    )
+      .select('avatarUrl')
+      .lean();
+
+    if (!updated) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found',
+      });
+    }
+
+    if (existing?.avatarUrl && existing.avatarUrl !== avatarUrl) {
+      tryDeleteAvatar(existing.avatarUrl);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Profile avatar updated',
+      data: {
+        avatarUrl: formatAvatarUrl(req, updated.avatarUrl || ''),
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to update avatar',
+      error: error.message,
+    });
+  }
+};
+
+export const uploadProfileAvatar = async (req, res) => {
+  try {
+    const userId = getProfileIdFromRequest(req);
+    const userObjectId = toObjectId(userId);
+
+    if (!userObjectId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid user token payload',
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'avatar file is required',
+      });
+    }
+
+    const avatarUrl = `/uploads/avatars/${req.file.filename}`;
+    const existing = await User.findById(userObjectId).select('avatarUrl').lean();
+
+    const updated = await User.findByIdAndUpdate(
+      userObjectId,
+      { avatarUrl },
+      { new: true, runValidators: true }
+    )
+      .select('avatarUrl')
+      .lean();
+
+    if (!updated) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found',
+      });
+    }
+
+    if (existing?.avatarUrl && existing.avatarUrl !== avatarUrl) {
+      tryDeleteAvatar(existing.avatarUrl);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Profile avatar updated',
+      data: {
+        avatarUrl: formatAvatarUrl(req, updated.avatarUrl || ''),
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to upload avatar',
       error: error.message,
     });
   }

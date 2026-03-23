@@ -9,7 +9,7 @@ import {
 
 const productRouter = express.Router();
 
-productRouter.get('/', getProducts);
+productRouter.get('/product', getProducts);
 productRouter.get('/new-drops', getNewDrops);
 productRouter.get('/limited', getLimitedProducts);
 productRouter.get('/garage-picks', getGaragePicks);

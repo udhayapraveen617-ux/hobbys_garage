@@ -12,6 +12,11 @@ const checkoutSchema = new mongoose.Schema(
       ref: 'Product',
       required: true,
     },
+    variantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ProductVariant',
+      default: null,
+    },
     productName: {
       type: String,
       required: true,
@@ -57,19 +62,25 @@ const checkoutSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
-    currency: {
-      type: String,
-      trim: true,
-      default: 'INR',
-    },
-    status: {
-      type: String,
-      enum: ['pending', 'paid', 'failed', 'expired'],
-      default: 'pending',
-    },
+
+  currency: {
+    type: String,
+    trim: true,
+    default: 'INR',
+  },
+  shippingAddressId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'ShippingAddress',
+    default: null,
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'paid', 'failed', 'expired'],
+    default: 'pending',
+  },
     paymentMethod: {
       type: String,
-      enum: ['upi', 'card', 'emi', 'netbanking', 'unknown'],
+      enum: ['upi', 'card', 'emi', 'netbanking', 'cod', 'unknown'],
       default: 'unknown',
     },
     paidAt: {

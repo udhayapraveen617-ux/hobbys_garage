@@ -14,12 +14,6 @@ const wishlistItemSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    variantId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'ProductVariant',
-      required: true,
-      index: true,
-    },
     priority: {
       type: Number,
       min: 1,
@@ -30,7 +24,7 @@ const wishlistItemSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-wishlistItemSchema.index({ userId: 1, variantId: 1 }, { unique: true });
+wishlistItemSchema.index({ userId: 1, productId: 1 }, { unique: true });
 wishlistItemSchema.index({ userId: 1, createdAt: -1 });
 
 const WishlistItem = mongoose.model('WishlistItem', wishlistItemSchema);

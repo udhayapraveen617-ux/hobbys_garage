@@ -4,7 +4,15 @@ const statusEventSchema = new mongoose.Schema(
   {
     status: {
       type: String,
-      enum: ['placed', 'in_transit', 'delivered', 'cancelled'],
+      enum: [
+        'processing',
+        'shipped',
+        'out_for_delivery',
+        'delivered',
+        'cancelled',
+        'placed',
+        'in_transit',
+      ],
       required: true,
     },
     at: {
@@ -28,6 +36,19 @@ const orderSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    userSnapshot: {
+      name: {
+        type: String,
+        trim: true,
+        default: '',
+      },
+      email: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        default: '',
+      },
+    },
     checkoutId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Checkout',
@@ -50,6 +71,11 @@ const orderSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    quantity: {
+      type: Number,
+      default: 1,
+      min: 1,
     },
     price: {
       type: Number,
@@ -83,8 +109,16 @@ const orderSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['placed', 'in_transit', 'delivered', 'cancelled'],
-      default: 'placed',
+      enum: [
+        'processing',
+        'shipped',
+        'out_for_delivery',
+        'delivered',
+        'cancelled',
+        'placed',
+        'in_transit',
+      ],
+      default: 'processing',
       index: true,
     },
     purchasedAt: {
@@ -106,6 +140,27 @@ const orderSchema = new mongoose.Schema(
     statusEvents: {
       type: [statusEventSchema],
       default: [],
+    },
+    trackingLogs: {
+      type: [statusEventSchema],
+      default: [],
+    },
+    payment: {
+      paymentId: {
+        type: String,
+        trim: true,
+        default: '',
+      },
+      method: {
+        type: String,
+        trim: true,
+        default: 'unknown',
+      },
+      status: {
+        type: String,
+        enum: ['paid', 'pending', 'failed'],
+        default: 'paid',
+      },
     },
     shippingAddress: {
       recipientName: {

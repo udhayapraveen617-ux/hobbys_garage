@@ -8,44 +8,52 @@ const productVariantSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    scale: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    color: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    era: {
-      type: String,
-      enum: ['MODERN', 'VINTAGE', 'MUSCLE', 'RALLY'],
-      required: true,
-      index: true,
-    },
-    material: {
-      type: String,
-      enum: ['Die-cast Metal', 'Resin'],
-      default: 'Die-cast Metal',
-      
-    },
     sku: {
       type: String,
       trim: true,
       default: '',
     },
-    isActive: {
-      type: Boolean,
-      default: true,
+    scale: {
+      type: String,
+      trim: true,
+      default: '1:64',
+    },
+    color: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    era: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    material: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    price: {
+      type: Number,
+      min: 0,
+      default: null,
+    },
+    imageUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    status: {
+      type: String,
+      enum: ['active', 'inactive'],
+      default: 'active',
     },
   },
   { timestamps: true }
 );
 
-productVariantSchema.index({ productId: 1, scale: 1, color: 1, era: 1 }, { unique: true });
-productVariantSchema.index({ scale: 1, color: 1, era: 1 });
-productVariantSchema.index({ material: 1 });
+productVariantSchema.index({ productId: 1, sku: 1 });
+productVariantSchema.index({ productId: 1, scale: 1, color: 1 }, { unique: false });
 
 const ProductVariant = mongoose.model('ProductVariant', productVariantSchema);
 

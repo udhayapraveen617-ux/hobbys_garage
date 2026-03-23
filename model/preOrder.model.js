@@ -40,7 +40,7 @@ const preOrderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-preOrderSchema.index({ campaignId: 1, userId: 1, createdAt: -1 });
+preOrderSchema.index({ campaignId: 1, userId: 1, variantId: 1, createdAt: -1 });
 
 const PreOrder = mongoose.model('PreOrder', preOrderSchema);
 
